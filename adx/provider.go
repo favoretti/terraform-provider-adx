@@ -53,7 +53,8 @@ func Provider() *schema.Provider {
 		DataSourcesMap: map[string]*schema.Resource{},
 
 		ResourcesMap: map[string]*schema.Resource{
-			"adx_cluster_managed_identity_policy": resourceADXClusterManagedIdentityPolicy(),
+			"adx_cluster_managed_identity_policy":  resourceADXClusterManagedIdentityPolicy(),
+			"adx_database_managed_identity_policy": resourceADXDatabaseManagedIdentityPolicy(),
 
 			"adx_cluster_request_classification_policy": resourceADXClusterRequestClassificationPolicy(),
 

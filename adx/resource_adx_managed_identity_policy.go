@@ -14,8 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// The policy is one list per cluster, rewritten as a whole on every change, so writes must not interleave.
-var clusterManagedIdentityPolicyMu sync.Mutex
+// Each policy is one list, rewritten as a whole on every change, so writes must not interleave.
+// One lock for cluster and all databases: these writes are rare, per-policy locks aren't worth it.
+var managedIdentityPolicyMu sync.Mutex
 
 type ADXManagedIdentityPolicy struct {
 	EntityName string
@@ -29,24 +30,47 @@ type managedIdentityPolicyEntry struct {
 }
 
 func resourceADXClusterManagedIdentityPolicy() *schema.Resource {
+	return resourceADXManagedIdentityPolicy("cluster")
+}
+
+func resourceADXDatabaseManagedIdentityPolicy() *schema.Resource {
+	return resourceADXManagedIdentityPolicy("database")
+}
+
+// resourceADXManagedIdentityPolicy manages one identity's entry in the managed identity policy of the cluster or of database_name (scope).
+func resourceADXManagedIdentityPolicy(scope string) *schema.Resource {
+	databaseName := &schema.Schema{
+		Type:             schema.TypeString,
+		Required:         true,
+		ValidateDiagFunc: validate.StringIsNotEmpty,
+		// Not ForceNew: the policy is cluster-level, and a replace would drop the entry between destroy and create.
+		Description: "Database name used as context for the management command. The policy is cluster-level.",
+	}
+	if scope == "database" {
+		databaseName.ForceNew = true
+		databaseName.Description = "Database whose managed identity policy holds the entry."
+	}
+
 	return &schema.Resource{
-		CreateContext: resourceADXClusterManagedIdentityPolicyCreateUpdate,
-		ReadContext:   resourceADXClusterManagedIdentityPolicyRead,
-		UpdateContext: resourceADXClusterManagedIdentityPolicyCreateUpdate,
-		DeleteContext: resourceADXClusterManagedIdentityPolicyDelete,
+		CreateContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+			return resourceADXManagedIdentityPolicyCreateUpdate(ctx, d, meta, scope)
+		},
+		ReadContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+			return resourceADXManagedIdentityPolicyRead(ctx, d, meta, scope)
+		},
+		UpdateContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+			return resourceADXManagedIdentityPolicyCreateUpdate(ctx, d, meta, scope)
+		},
+		DeleteContext: func(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+			return resourceADXManagedIdentityPolicyDelete(ctx, d, meta, scope)
+		},
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
 
 		Schema: map[string]*schema.Schema{
-			"cluster": getClusterConfigInputSchema(),
-			"database_name": {
-				Type:             schema.TypeString,
-				Required:         true,
-				ValidateDiagFunc: validate.StringIsNotEmpty,
-				// Not ForceNew: the policy is cluster-level, and a replace would drop the entry between destroy and create.
-				Description: "Database name used as context for the management command. The policy is cluster-level.",
-			},
+			"cluster":       getClusterConfigInputSchema(),
+			"database_name": databaseName,
 			"object_id": {
 				Type:             schema.TypeString,
 				Required:         true,
@@ -77,7 +101,7 @@ func resourceADXClusterManagedIdentityPolicy() *schema.Resource {
 	}
 }
 
-func resourceADXClusterManagedIdentityPolicyCreateUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+func resourceADXManagedIdentityPolicyCreateUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}, scope string) diag.Diagnostics {
 	clusterConfig := getAndExpandClusterConfigWithDefaults(ctx, d, meta)
 	databaseName := d.Get("database_name").(string)
 	objectId := d.Get("object_id").(string)
@@ -89,24 +113,24 @@ func resourceADXClusterManagedIdentityPolicyCreateUpdate(ctx context.Context, d 
 	sort.Strings(usages)
 	entry := &managedIdentityPolicyEntry{ObjectId: objectId, AllowedUsages: strings.Join(usages, ", ")}
 
-	if err := updateClusterManagedIdentityPolicy(ctx, meta, clusterConfig, databaseName, objectId, entry); err != nil {
-		return diag.Errorf("error creating/updating cluster managed identity policy for %q: %+v", objectId, err)
+	if err := updateManagedIdentityPolicy(ctx, meta, clusterConfig, scope, databaseName, objectId, entry); err != nil {
+		return diag.Errorf("error creating/updating %s managed identity policy for %q: %+v", scope, objectId, err)
 	}
 
-	d.SetId(buildADXResourceId(clusterConfig.URI, databaseName, "cluster_managed_identity", objectId))
+	d.SetId(buildADXResourceId(clusterConfig.URI, databaseName, scope+"_managed_identity", objectId))
 
-	return resourceADXClusterManagedIdentityPolicyRead(ctx, d, meta)
+	return resourceADXManagedIdentityPolicyRead(ctx, d, meta, scope)
 }
 
-func resourceADXClusterManagedIdentityPolicyRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+func resourceADXManagedIdentityPolicyRead(ctx context.Context, d *schema.ResourceData, meta interface{}, scope string) diag.Diagnostics {
 	clusterConfig := getAndExpandClusterConfigWithDefaults(ctx, d, meta)
 
-	id, err := parseADXClusterManagedIdentityPolicyID(d.Id())
+	id, err := parseADXManagedIdentityPolicyID(d.Id())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	entries, err := readClusterManagedIdentityPolicy(ctx, meta, clusterConfig, id.DatabaseName)
+	entries, err := readManagedIdentityPolicy(ctx, meta, clusterConfig, scope, id.DatabaseName)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -137,23 +161,23 @@ func resourceADXClusterManagedIdentityPolicyRead(ctx context.Context, d *schema.
 	return nil
 }
 
-func resourceADXClusterManagedIdentityPolicyDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+func resourceADXManagedIdentityPolicyDelete(ctx context.Context, d *schema.ResourceData, meta interface{}, scope string) diag.Diagnostics {
 	clusterConfig := getAndExpandClusterConfigWithDefaults(ctx, d, meta)
 
-	id, err := parseADXClusterManagedIdentityPolicyID(d.Id())
+	id, err := parseADXManagedIdentityPolicyID(d.Id())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	if err := updateClusterManagedIdentityPolicy(ctx, meta, clusterConfig, id.DatabaseName, id.Name, nil); err != nil {
-		return diag.Errorf("error deleting cluster managed identity policy for %q: %+v", id.Name, err)
+	if err := updateManagedIdentityPolicy(ctx, meta, clusterConfig, scope, id.DatabaseName, id.Name, nil); err != nil {
+		return diag.Errorf("error deleting %s managed identity policy for %q: %+v", scope, id.Name, err)
 	}
 
 	d.SetId("")
 	return nil
 }
 
-func parseADXClusterManagedIdentityPolicyID(input string) (*adxResourceId, error) {
+func parseADXManagedIdentityPolicyID(input string) (*adxResourceId, error) {
 	return parseADXResourceID(input, 4, 0, 1, 2, 3)
 }
 
@@ -188,10 +212,19 @@ func (e managedIdentityPolicyEntry) matches(objectId string) bool {
 	return strings.EqualFold(e.ObjectId, objectId)
 }
 
-func readClusterManagedIdentityPolicy(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, databaseName string) ([]managedIdentityPolicyEntry, error) {
-	resultSet, err := queryADXMgmtAndParse[ADXManagedIdentityPolicy](ctx, meta, clusterConfig, databaseName, ".show cluster policy managed_identity")
+// managedIdentityPolicyTarget is the entity in the policy commands: `cluster` or `database ['<name>']`.
+func managedIdentityPolicyTarget(scope string, databaseName string) string {
+	if scope == "database" {
+		return "database " + escapeEntityName(databaseName)
+	}
+	return "cluster"
+}
+
+func readManagedIdentityPolicy(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, scope string, databaseName string) ([]managedIdentityPolicyEntry, error) {
+	target := managedIdentityPolicyTarget(scope, databaseName)
+	resultSet, err := queryADXMgmtAndParse[ADXManagedIdentityPolicy](ctx, meta, clusterConfig, databaseName, fmt.Sprintf(".show %s policy managed_identity", target))
 	if err != nil {
-		return nil, fmt.Errorf("error reading cluster managed identity policy: %+v", err)
+		return nil, fmt.Errorf("error reading %s managed identity policy: %+v", target, err)
 	}
 	if len(resultSet) == 0 || resultSet[0].Policy == "" || resultSet[0].Policy == "null" {
 		return nil, nil
@@ -199,18 +232,18 @@ func readClusterManagedIdentityPolicy(ctx context.Context, meta interface{}, clu
 
 	var entries []managedIdentityPolicyEntry
 	if err := json.Unmarshal([]byte(resultSet[0].Policy), &entries); err != nil {
-		return nil, fmt.Errorf("error parsing cluster managed identity policy: %+v", err)
+		return nil, fmt.Errorf("error parsing %s managed identity policy: %+v", target, err)
 	}
 	return entries, nil
 }
 
-// updateClusterManagedIdentityPolicy replaces (or with a nil entry removes) the item for objectId and leaves all other items untouched.
+// updateManagedIdentityPolicy replaces (or with a nil entry removes) the item for objectId and leaves all other items untouched.
 // .alter-merge can't be used: it unions AllowedUsages, so usages could never be removed, and there is no per-identity delete.
-func updateClusterManagedIdentityPolicy(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, databaseName string, objectId string, entry *managedIdentityPolicyEntry) error {
-	clusterManagedIdentityPolicyMu.Lock()
-	defer clusterManagedIdentityPolicyMu.Unlock()
+func updateManagedIdentityPolicy(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, scope string, databaseName string, objectId string, entry *managedIdentityPolicyEntry) error {
+	managedIdentityPolicyMu.Lock()
+	defer managedIdentityPolicyMu.Unlock()
 
-	current, err := readClusterManagedIdentityPolicy(ctx, meta, clusterConfig, databaseName)
+	current, err := readManagedIdentityPolicy(ctx, meta, clusterConfig, scope, databaseName)
 	if err != nil {
 		return err
 	}
@@ -221,13 +254,14 @@ func updateClusterManagedIdentityPolicy(ctx context.Context, meta interface{}, c
 		return nil
 	}
 
-	statement := ".delete cluster policy managed_identity"
+	target := managedIdentityPolicyTarget(scope, databaseName)
+	statement := fmt.Sprintf(".delete %s policy managed_identity", target)
 	if len(merged) > 0 {
 		policyJSON, err := json.Marshal(merged)
 		if err != nil {
 			return err
 		}
-		statement = fmt.Sprintf(".alter cluster policy managed_identity ```%s```", policyJSON)
+		statement = fmt.Sprintf(".alter %s policy managed_identity ```%s```", target, policyJSON)
 	}
 
 	resp, err := queryADXMgmt(ctx, meta, clusterConfig, databaseName, statement)

@@ -9,6 +9,8 @@ description: |-
 
 Manages one managed identity's entry in the cluster-level managed identity policy in ADX (Azure Data Explorer). The policy controls which managed identities may be used for which purposes (`AllowedUsages`), e.g. `AutomatedFlows` is required for update policies and continuous exports that run with a managed identity.
 
+Cluster- and database-level policies are additive: an operation is allowed if the usage is allowed at either level. To grant a usage only in specific databases, use [`adx_database_managed_identity_policy`](adx_database_managed_identity_policy.md) instead.
+
 Each resource owns exactly one identity's entry. Entries for other identities, whether managed by other resources or created manually, are left untouched.
 
 See: [ADX - Managed Identity Policy](https://learn.microsoft.com/en-us/kusto/management/managed-identity-policy)
