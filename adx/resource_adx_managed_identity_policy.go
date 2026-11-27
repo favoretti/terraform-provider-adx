@@ -93,7 +93,7 @@ func resourceADXManagedIdentityPolicy(scope string) *schema.Resource {
 			},
 		},
 		CustomizeDiff: func(ctx context.Context, d *schema.ResourceDiff, meta interface{}) error {
-			if err := validateAllUsageAlone(d.Get("allowed_usages").(*schema.Set).List()); err != nil {
+			if err := validateAllowedUsages(d.Get("allowed_usages").(*schema.Set).List()); err != nil {
 				return err
 			}
 			return clusterConfigCustomDiff(ctx, d, meta)
@@ -181,11 +181,17 @@ func parseADXManagedIdentityPolicyID(input string) (*adxResourceId, error) {
 	return parseADXResourceID(input, 4, 0, 1, 2, 3)
 }
 
-// validateAllUsageAlone rejects `All` next to other usages: ADX stores only `All`, which would show a diff on every plan.
-func validateAllUsageAlone(usages []interface{}) error {
-	for _, u := range usages {
+// validateAllowedUsages rejects usage combinations that would show a diff on every plan: ADX stores only `All` next to
+// other usages, and usages differing only in case collapse into one when read back.
+func validateAllowedUsages(usages []interface{}) error {
+	for i, u := range usages {
 		if len(usages) > 1 && strings.EqualFold(u.(string), "All") {
 			return fmt.Errorf("allowed_usages: `All` must be used alone, ADX drops all other usages next to it")
+		}
+		for _, other := range usages[:i] {
+			if strings.EqualFold(u.(string), other.(string)) {
+				return fmt.Errorf("allowed_usages: %q and %q are the same usage, usages are case-insensitive", other, u)
+			}
 		}
 	}
 	return nil

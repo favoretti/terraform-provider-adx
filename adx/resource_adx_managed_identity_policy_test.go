@@ -71,7 +71,7 @@ func TestManagedIdentityPolicyTarget(t *testing.T) {
 	}
 }
 
-func TestValidateAllUsageAlone(t *testing.T) {
+func TestValidateAllowedUsages(t *testing.T) {
 	for _, tc := range []struct {
 		usages  []interface{}
 		wantErr bool
@@ -79,8 +79,10 @@ func TestValidateAllUsageAlone(t *testing.T) {
 		{[]interface{}{"All"}, false},
 		{[]interface{}{"ExternalTable", "AutomatedFlows"}, false},
 		{[]interface{}{"all", "ExternalTable"}, true},
+		{[]interface{}{"ExternalTable", "externaltable"}, true},
+		{[]interface{}{"AutomatedFlows", "ExternalTable", "EXTERNALTABLE"}, true},
 	} {
-		if err := validateAllUsageAlone(tc.usages); (err != nil) != tc.wantErr {
+		if err := validateAllowedUsages(tc.usages); (err != nil) != tc.wantErr {
 			t.Errorf("%v: got error %v, want error %v", tc.usages, err, tc.wantErr)
 		}
 	}
@@ -300,6 +302,11 @@ func testAccManagedIdentityPolicyInvalid(t *testing.T, scope string) {
 			{
 				Config:      testAccManagedIdentityResource(scope, "test", databaseName, "system", `["All", "ExternalTable"]`),
 				ExpectError: regexp.MustCompile("`All` must be used alone"),
+			},
+			{
+				// Rejected at plan time: ADX would return one usage, so every plan would show a diff.
+				Config:      testAccManagedIdentityResource(scope, "test", databaseName, "system", `["ExternalTable", "externaltable"]`),
+				ExpectError: regexp.MustCompile(`usages are case-insensitive`),
 			},
 			{
 				Config:      testAccManagedIdentityResource(scope, "test", databaseName, notOnCluster, `["ExternalTable"]`),
