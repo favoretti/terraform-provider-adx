@@ -1,15 +1,15 @@
 ---
-page_title: "adx_database_managed_identity_policy Resource - terraform-provider-adx"
+page_title: "adx_database_managed_identity_policy_entry Resource - terraform-provider-adx"
 subcategory: ""
 description: |-
   Manages a single identity's entry in a database-level managed identity policy in ADX.
 ---
 
-# Resource `adx_database_managed_identity_policy`
+# Resource `adx_database_managed_identity_policy_entry`
 
 Manages one managed identity's entry in the managed identity policy of a single database in ADX (Azure Data Explorer). The policy controls which managed identities may be used for which purposes (`AllowedUsages`) in this database, e.g. `AutomatedFlows` for update policies and continuous exports that run with a managed identity.
 
-Cluster- and database-level policies are additive: an operation is allowed if the usage is allowed at either level. Use this resource to grant a usage only in specific databases, and [`adx_cluster_managed_identity_policy`](adx_cluster_managed_identity_policy.md) to grant it in all databases.
+Cluster- and database-level policies are additive: an operation is allowed if the usage is allowed at either level. Use this resource to grant a usage only in specific databases, and [`adx_cluster_managed_identity_policy_entry`](adx_cluster_managed_identity_policy_entry.md) to grant it in all databases.
 
 Each resource owns exactly one identity's entry in one database. Entries for other identities, whether managed by other resources or created manually, are left untouched.
 
@@ -18,13 +18,13 @@ See: [ADX - Managed Identity Policy](https://learn.microsoft.com/en-us/kusto/man
 ## Example Usage
 
 ```terraform
-resource "adx_database_managed_identity_policy" "system" {
+resource "adx_database_managed_identity_policy_entry" "system" {
   database_name  = azurerm_kusto_database.example.name
   object_id      = "system"
   allowed_usages = ["AutomatedFlows"]
 }
 
-resource "adx_database_managed_identity_policy" "user_assigned" {
+resource "adx_database_managed_identity_policy_entry" "user_assigned" {
   database_name  = azurerm_kusto_database.example.name
   object_id      = "00000000-0000-0000-0000-000000000000"
   allowed_usages = ["NativeIngestion"]
@@ -56,7 +56,7 @@ In addition to all arguments above, the following attributes are exported:
 ## Import
 
 ```shell
-terraform import adx_database_managed_identity_policy.example "<cluster_endpoint>|<database_name>|database_managed_identity|<object_id or system>"
+terraform import adx_database_managed_identity_policy_entry.example "<cluster_endpoint>|<database_name>|database_managed_identity|<object_id or system>"
 ```
 
 ## Notes
@@ -64,9 +64,9 @@ terraform import adx_database_managed_identity_policy.example "<cluster_endpoint
 - Requires `AllDatabasesAdmin` on the cluster.
 - The identity must already be assigned to the cluster, otherwise ADX rejects the command.
 - If an entry for the identity already exists in this database (e.g. created manually), creating the resource takes it over and overwrites its `allowed_usages`; the plan only shows a create. Import the entry first (see Import) to see the difference in the plan.
-- Declare each identity in at most one `adx_database_managed_identity_policy` per database. Two resources with the same `object_id` and `database_name` overwrite each other's `allowed_usages` on every apply, and the provider can't detect this. An entry for the same identity in the cluster-level policy (`adx_cluster_managed_identity_policy`) is separate and doesn't conflict.
+- Declare each identity in at most one `adx_database_managed_identity_policy_entry` per database. Two resources with the same `object_id` and `database_name` overwrite each other's `allowed_usages` on every apply, and the provider can't detect this. An entry for the same identity in the cluster-level policy (`adx_cluster_managed_identity_policy_entry`) is separate and doesn't conflict.
 - ADX has no command to change a single entry, so the provider reads the database's whole policy, replaces this identity's entry and writes the list back. Changes are serialized only within one provider configuration. Provider aliases or separate runs targeting the same database (or manual edits at the same moment) can overwrite each other's entries without an error; the next plan then shows a create for the lost entry.
 - Destroying the last managed entry deletes the database's policy.
-- Resources that use the identity, e.g. `adx_table_update_policy` with `managed_identity = "system"`, don't reference this resource. Add `depends_on = [adx_database_managed_identity_policy.system]` to them, otherwise Terraform may create both in parallel and ADX rejects the update policy on the first apply.
+- Resources that use the identity, e.g. `adx_table_update_policy` with `managed_identity = "system"`, don't reference this resource. Add `depends_on = [adx_database_managed_identity_policy_entry.system]` to them, otherwise Terraform may create both in parallel and ADX rejects the update policy on the first apply.
 - `allowed_usages` is compared case-insensitively: ADX stores canonical casing (e.g. `all` as `All`), the configured spelling is kept in state. Listing the same usage twice in different case is rejected at plan time.
 - If an identity is removed from the cluster while the policy still has an entry for it, ADX rejects every change to the policy, including updates and destroys of this resource, with "Please verify the managed identity is assigned to your cluster". Remove the stale entry manually (`.alter database <name> policy managed_identity` without it, or `.delete database <name> policy managed_identity`) and re-apply.

@@ -176,7 +176,7 @@ func TestAccADXDatabaseManagedIdentityPolicy_invalid(t *testing.T) {
 
 func testAccManagedIdentityPolicyBasic(t *testing.T, scope string) {
 	databaseName := testAccDatabaseName()
-	resourceName := "adx_" + scope + "_managed_identity_policy.test"
+	resourceName := "adx_" + scope + "_managed_identity_policy_entry.test"
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
@@ -216,7 +216,7 @@ func testAccManagedIdentityPolicyBasic(t *testing.T, scope string) {
 func testAccManagedIdentityPolicyUserAssigned(t *testing.T, scope string) {
 	uami := testAccManagedIdentityUAMI(t)
 	databaseName := testAccDatabaseName()
-	resourceName := "adx_" + scope + "_managed_identity_policy.uami"
+	resourceName := "adx_" + scope + "_managed_identity_policy_entry.uami"
 	config := func(usages string) string {
 		return testAccManagedIdentityResource(scope, "test", databaseName, "system", `["ExternalTable"]`) +
 			testAccManagedIdentityResource(scope, "uami", databaseName, uami, usages)
@@ -362,7 +362,7 @@ func TestAccADXClusterManagedIdentityPolicy_changeIdentityAndDatabase(t *testing
 	uami := testAccManagedIdentityUAMI(t)
 	secondDatabase := testAccManagedIdentitySecondDatabase(t)
 	databaseName := testAccDatabaseName()
-	resourceName := "adx_cluster_managed_identity_policy.test"
+	resourceName := "adx_cluster_managed_identity_policy_entry.test"
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:  func() { testAccPreCheck(t) },
@@ -401,7 +401,7 @@ func TestAccADXDatabaseManagedIdentityPolicy_changeIdentityAndDatabase(t *testin
 	uami := testAccManagedIdentityUAMI(t)
 	secondDatabase := testAccManagedIdentitySecondDatabase(t)
 	databaseName := testAccDatabaseName()
-	resourceName := "adx_database_managed_identity_policy.test"
+	resourceName := "adx_database_managed_identity_policy_entry.test"
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:  func() { testAccPreCheck(t) },
@@ -492,7 +492,7 @@ func testAccManagedIdentitySecondDatabase(t *testing.T) string {
 
 func testAccManagedIdentityResource(scope string, name string, databaseName string, objectId string, usages string) string {
 	return fmt.Sprintf(`
-	resource "adx_%s_managed_identity_policy" "%s" {
+	resource "adx_%s_managed_identity_policy_entry" "%s" {
 		database_name  = "%s"
 		object_id      = "%s"
 		allowed_usages = %s
