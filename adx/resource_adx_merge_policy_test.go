@@ -56,6 +56,49 @@ func TestAccADXMergePolicy_table(t *testing.T) {
 	})
 }
 
+// Read checks that the database exists first; that check used to fail with a syntax error for every database.
+func TestAccADXMergePolicy_database(t *testing.T) {
+	name := "adx_merge_policy.test"
+	config := func(maxRange int) string {
+		return fmt.Sprintf(`
+	resource "adx_merge_policy" "test" {
+		database_name                          = "%s"
+		entity_type                            = "database"
+		row_count_upper_bound_for_merge        = 16000000
+		original_size_mb_upper_bound_for_merge = 30000
+		max_extents_to_merge                   = 100
+		max_range_in_hours                     = %d
+		allow_rebuild                          = true
+		allow_merge                            = true
+		lookback_kind                          = "Default"
+	}
+	`, testAccDatabaseName(), maxRange)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: config(24),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "entity_type", "database"),
+					resource.TestCheckResourceAttr(name, "max_range_in_hours", "24"),
+				),
+			},
+			{
+				Config: config(48),
+				Check:  resource.TestCheckResourceAttr(name, "max_range_in_hours", "48"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func (this ADXMergePolicyTestResource) tableBasic(rtc *ResourceTestContext[TablePolicy], rowCount int, originalSize int, maxExtents int, maxRange int, allowRebuild bool, allowMerge bool) string {
 	return fmt.Sprintf(`
 	%s

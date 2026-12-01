@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix: `adx_merge_policy` with `entity_type = "database"` failed on every read. The check whether the database exists sent `.show database <name>`, which ADX rejects as a syntax error even for existing databases. It now filters `.show databases`.
+
 ## v0.0.45
 
 * Feat: new optional provider argument `always_use_provider_credentials` (default `false`). When `true`, every resource signs in with the provider's `client_id`, `client_secret` and `tenant_id` and takes only `uri` from its `cluster` block; credentials already stored in state are dropped on the next refresh, and credentials in a `cluster` block are ignored. This unblocks client secret rotation for resources that stored credentials in their `cluster` block, including those with `lifecycle { ignore_changes = all }`. (#90)
