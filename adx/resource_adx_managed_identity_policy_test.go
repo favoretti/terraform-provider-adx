@@ -41,6 +41,42 @@ func TestMergeManagedIdentityEntries(t *testing.T) {
 	if got = mergeManagedIdentityEntries(current[:1], sys, nil); len(got) != 0 {
 		t.Fatalf("remove last: got %+v, want empty", got)
 	}
+
+	got = mergeManagedIdentityEntries(current, strings.ToUpper(user), &managedIdentityPolicyEntry{ObjectId: user, AllowedUsages: "ExternalTable"})
+	want = []managedIdentityPolicyEntry{{ObjectId: sys, AllowedUsages: "ExternalTable"}, {ObjectId: user, AllowedUsages: "ExternalTable"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("upsert user, object_id in other case: got %+v, want %+v", got, want)
+	}
+
+	other := "33333333-3333-3333-3333-333333333333"
+	got = mergeManagedIdentityEntries(current, other, &managedIdentityPolicyEntry{ObjectId: other, AllowedUsages: "All"})
+	want = []managedIdentityPolicyEntry{{ObjectId: sys, AllowedUsages: "ExternalTable"}, {ObjectId: user, AllowedUsages: "All"}, {ObjectId: other, AllowedUsages: "All"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("insert new identity: got %+v, want %+v", got, want)
+	}
+}
+
+func TestManagedIdentityEntryMatches(t *testing.T) {
+	sysEntry := managedIdentityPolicyEntry{ObjectId: "11111111-1111-1111-1111-111111111111", IsSystem: true}
+	userEntry := managedIdentityPolicyEntry{ObjectId: "aaaaaaaa-1111-1111-1111-111111111111"}
+	for _, tc := range []struct {
+		entry    managedIdentityPolicyEntry
+		objectId string
+		want     bool
+	}{
+		{sysEntry, "system", true},
+		{sysEntry, "SYSTEM", true},
+		{userEntry, "system", false},
+		{userEntry, "AAAAAAAA-1111-1111-1111-111111111111", true},
+		{userEntry, "bbbbbbbb-1111-1111-1111-111111111111", false},
+		// Pins current behavior: the system identity configured by its GUID matches the system entry and is written back
+		// as that GUID instead of `system`. Not supported by the docs; how ADX handles it is untested.
+		{sysEntry, "11111111-1111-1111-1111-111111111111", true},
+	} {
+		if got := tc.entry.matches(tc.objectId); got != tc.want {
+			t.Errorf("%+v.matches(%q) = %v, want %v", tc.entry, tc.objectId, got, tc.want)
+		}
+	}
 }
 
 func TestKeepUsageSpelling(t *testing.T) {
