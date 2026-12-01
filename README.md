@@ -133,9 +133,18 @@ export ADX_TEST_SHAREABLE_DATABASE="shareable-db"
 # external table even without validate_not_empty set, so no placeholder works
 # here -- this must point at a real, resolvable storage account/container.
 export ADX_TEST_STORAGE_CONNECTION_STRING="https://<account>.blob.core.windows.net/<container>;<SAS token or account key>"
+
+# Used by the adx_cluster/database_managed_identity_policy_entry acceptance tests;
+# the tests that need them are skipped (not failed) if unset.
+# A second database on the cluster, for tests that change database_name.
+export ADX_TEST_SECOND_DATABASE="test-db-2"
+# Principal (object) ID of a user-assigned managed identity assigned to the cluster.
+export ADX_TEST_UAMI_OBJECT_ID="<uami-principal-id>"
 ```
 
 Make sure the databases exist in the cluster and the service principal has admin permissions on them.
+
+Run the acceptance tests only against a dedicated test cluster. Some tests change cluster-wide state: the managed identity policy tests overwrite and finally delete the cluster-level entry for the system-assigned identity (and entries in the test databases), and the request classification policy tests replace and delete the cluster's request classification policy.
 
 ### Run all acceptance tests
 
