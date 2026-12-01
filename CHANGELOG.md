@@ -1,7 +1,10 @@
-## Unreleased
+## v0.0.44
 
 * New resource: `adx_cluster_managed_identity_policy_entry`, manages one identity's entry in the cluster-level managed identity policy (`AllowedUsages`, e.g. `AutomatedFlows` for update policies) without touching other entries.
 * New resource: `adx_database_managed_identity_policy_entry`, the same for a single database's managed identity policy.
+
+## v0.0.43
+
 * Fix: `adx_external_table` updates failing since v0.0.41 whenever `partitions`, `path_format`, or `folder` were set. The `DiffSuppressFunc`s added in v0.0.41 to eliminate the permanent diff also cause the SDK to drop those attributes from the diff entirely once state holds ADX's canonicalized form (e.g. JSON partitions) that's equivalent to the KQL config. `d.Get` then returned that stale, canonicalized state value during apply instead of the configured KQL, producing an invalid `.create-or-alter` statement. The resource now reads these three fields from the raw configuration (`d.GetRawConfig()`) instead, so the KQL the user wrote is always what's sent to ADX.
 * Fix: `adx_table_restricted_view_access_policy` panicked on every Create/Update/Read (`enabled: '' expected type 'string', got unconvertible type 'bool'`) — `Read` set the string-typed `enabled` attribute from a `*bool`.
 * Breaking: removed the `follower_database` option from `adx_table_restricted_view_access_policy`. It never worked: ADX only supports overriding caching policy and authorized principals on a follower database, there is no `.alter follower database ... policy restricted_view_access` command, and setting it produced a KQL syntax error.
