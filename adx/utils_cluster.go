@@ -70,6 +70,7 @@ func clusterConfigCustomDiff(ctx context.Context, diff *schema.ResourceDiff, met
 	}
 
 	defaultConfig := meta.(*Meta).DefaultClusterConfig
+	alwaysUseProviderCredentials := meta.(*Meta).AlwaysUseProviderCredentials
 
 	log.Printf("[TRACE] diff: default cluster uri (%s)", defaultConfig.URI)
 	log.Printf("[TRACE] diff: new cluster uri (%s)", newClusterMap["uri"])
@@ -85,17 +86,25 @@ func clusterConfigCustomDiff(ctx context.Context, diff *schema.ResourceDiff, met
 			newClusterMap["uri"] = defaultConfig.URI
 			log.Printf("[DEBUG] Defaulting cluster[0].uri diff to provider config: %s", defaultConfig.URI)
 		}
-		if oldClusterConfig.ClientID != "" && newClusterConfig.ClientID == "" {
-			newClusterMap["client_id"] = defaultConfig.ClientID
-			log.Printf("[DEBUG] Defaulting cluster[0].client_id diff to provider config: %s", defaultConfig.ClientID)
-		}
-		if oldClusterConfig.ClientSecret != "" && newClusterConfig.ClientSecret == "" {
-			newClusterMap["client_secret"] = defaultConfig.ClientSecret
-			log.Printf("[DEBUG] Defaulting cluster[0].client_secret diff to provider config: %s", defaultConfig.ClientSecret)
-		}
-		if oldClusterConfig.TenantID != "" && newClusterConfig.TenantID == "" {
-			newClusterMap["tenant_id"] = defaultConfig.TenantID
-			log.Printf("[DEBUG] Defaulting cluster[0].tenant_id diff to provider config: %s", defaultConfig.TenantID)
+		if alwaysUseProviderCredentials {
+			// The credentials in the cluster block are not used, so they never cause a change: keep what the
+			// state has. Read removes them from the state (see dropResourceCredentials).
+			newClusterMap["client_id"] = oldClusterConfig.ClientID
+			newClusterMap["client_secret"] = oldClusterConfig.ClientSecret
+			newClusterMap["tenant_id"] = oldClusterConfig.TenantID
+		} else {
+			if oldClusterConfig.ClientID != "" && newClusterConfig.ClientID == "" {
+				newClusterMap["client_id"] = defaultConfig.ClientID
+				log.Printf("[DEBUG] Defaulting cluster[0].client_id diff to provider config: %s", defaultConfig.ClientID)
+			}
+			if oldClusterConfig.ClientSecret != "" && newClusterConfig.ClientSecret == "" {
+				newClusterMap["client_secret"] = defaultConfig.ClientSecret
+				log.Printf("[DEBUG] Defaulting cluster[0].client_secret diff to provider config")
+			}
+			if oldClusterConfig.TenantID != "" && newClusterConfig.TenantID == "" {
+				newClusterMap["tenant_id"] = defaultConfig.TenantID
+				log.Printf("[DEBUG] Defaulting cluster[0].tenant_id diff to provider config: %s", defaultConfig.TenantID)
+			}
 		}
 		diff.SetNew("cluster", newCluster)
 	}
@@ -124,9 +133,28 @@ func applyClusterConfigDefaults(clusterConfig *ClusterConfig, defaultConfig *Clu
 
 func getAndExpandClusterConfigWithDefaults(ctx context.Context, d *schema.ResourceData, meta interface{}) *ClusterConfig {
 	clusterConfig := getAndExpandClusterConfig(ctx, d)
+	if meta.(*Meta).AlwaysUseProviderCredentials {
+		dropResourceCredentials(d, clusterConfig)
+	}
 	defaultConfig := meta.(*Meta).DefaultClusterConfig
 	applyClusterConfigDefaults(clusterConfig, defaultConfig)
 	return clusterConfig
+}
+
+// dropResourceCredentials is used with always_use_provider_credentials. The resource signs in with the provider's
+// credentials: the ones from its cluster block are cleared from clusterConfig and, if the state still has them,
+// removed from the state. The uri is kept as it is, including an empty one, because it forces a replacement.
+func dropResourceCredentials(d *schema.ResourceData, clusterConfig *ClusterConfig) {
+	if clusterConfig.ClientID == "" && clusterConfig.ClientSecret == "" && clusterConfig.TenantID == "" {
+		return
+	}
+	clusterConfig.ClientID = ""
+	clusterConfig.ClientSecret = ""
+	clusterConfig.TenantID = ""
+	log.Printf("[DEBUG] always_use_provider_credentials: removing the credentials from the cluster block of %q", d.Id())
+	if err := d.Set("cluster", flattenClusterConfig(clusterConfig)); err != nil {
+		log.Printf("[WARN] always_use_provider_credentials: could not remove the credentials from the cluster block of %q: %+v", d.Id(), err)
+	}
 }
 
 func getAndExpandClusterConfig(ctx context.Context, d *schema.ResourceData) *ClusterConfig {
