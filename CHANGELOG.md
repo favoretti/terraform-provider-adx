@@ -1,3 +1,8 @@
+## Unreleased
+
+* Fix: `adx_materialized_view` updates failed with a BadRequest when the source table has an active row level security policy. `allow_mv_without_rls` was only sent on create, but ADX requires it on `.alter` too.
+* Fix: `adx_materialized_view` never reset `auto_update_schema` to `false` or cleared a removed `folder` or `docstring`, which left a permanent diff. `.alter` keeps properties it isn't given, and the provider omitted false and empty values. A changed value is now always sent.
+
 ## v0.0.45
 
 * Feat: new optional provider argument `always_use_provider_credentials` (default `false`). When `true`, every resource signs in with the provider's `client_id`, `client_secret` and `tenant_id` and takes only `uri` from its `cluster` block; credentials already stored in state are dropped on the next refresh, and credentials in a `cluster` block are ignored. This unblocks client secret rotation for resources that stored credentials in their `cluster` block, including those with `lifecycle { ignore_changes = all }`. (#90)

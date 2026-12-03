@@ -168,6 +168,53 @@ func TestAccMaterializedView_BackfillAsync(t *testing.T) {
 	})
 }
 
+// Resetting auto_update_schema to false or removing folder/docstring must reach ADX, which keeps omitted properties on .alter.
+func TestAccMaterializedView_ResetProperties(t *testing.T) {
+	var entity ADXMaterializedView
+	tableName := "MvTest1Reset"
+	r := ADXMaterializedViewTestResource{}
+	rtcBuilder := BuildResourceTestContext[ADXMaterializedView]()
+	rtc, _ := rtcBuilder.Test(t).Type("adx_materialized_view").
+		DatabaseName(testAccDatabaseName()).
+		EntityType("materializedview").
+		ReadStatementFunc(func(id string) (string, error) {
+			viewId, err := parseADXMaterializedViewID(id)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf(".show materialized-views | where Name == '%s' | extend Lookback=tostring(Lookback), IsHealthy=tolower(tostring(IsHealthy)), IsEnabled=tolower(tostring(IsEnabled)), AutoUpdateSchema=tolower(tostring(AutoUpdateSchema)), EffectiveDateTime", viewId.Name), nil
+		}).Build()
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: rtc.GetTestCheckEntityDestroyed(),
+		Steps: []resource.TestStep{
+			{
+				Config: r.mvWithAttributes(rtc, tableName, `
+		auto_update_schema = true
+		folder             = "iamafolder"
+		docstring          = "alwaysuptodate"`),
+				Check: resource.ComposeTestCheckFunc(
+					rtc.GetTestCheckEntityExists(&entity),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "auto_update_schema", "true"),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "folder", "iamafolder"),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "docstring", "alwaysuptodate"),
+				),
+			},
+			{
+				Config: r.mvWithAttributes(rtc, tableName, ""),
+				Check: resource.ComposeTestCheckFunc(
+					rtc.GetTestCheckEntityExists(&entity),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "auto_update_schema", "false"),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "folder", ""),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "docstring", ""),
+				),
+			},
+		},
+	})
+}
+
 func (this ADXMaterializedViewTestResource) basicMv(rtc *ResourceTestContext[ADXMaterializedView], tableName string, extraClause string) string {
 	return fmt.Sprintf(`
 	%s
@@ -182,6 +229,20 @@ func (this ADXMaterializedViewTestResource) basicMv(rtc *ResourceTestContext[ADX
 		concurrency								= 2
 	  }
 	`, this.basicTable(rtc, tableName), rtc.Type, rtc.Label, rtc.EntityName, rtc.DatabaseName, rtc.Label, rtc.Label, extraClause)
+}
+
+func (this ADXMaterializedViewTestResource) mvWithAttributes(rtc *ResourceTestContext[ADXMaterializedView], tableName string, attributes string) string {
+	return fmt.Sprintf(`
+	%s
+
+	resource "%s" "%s" {
+		name              = "%s"
+		database_name     = "%s"
+		source_table_name = adx_table.%s.name
+		query             = "${adx_table.%s.name} | summarize arg_max(score,*) by team"
+		%s
+	  }
+	`, this.basicTable(rtc, tableName), rtc.Type, rtc.Label, rtc.EntityName, rtc.DatabaseName, rtc.Label, rtc.Label, attributes)
 }
 
 func (this ADXMaterializedViewTestResource) mvRLSTable(rtc *ResourceTestContext[ADXMaterializedView], tableName string, extraClause string) string {
