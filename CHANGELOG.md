@@ -1,3 +1,8 @@
+## v0.0.45
+
+* Feat: new optional provider argument `always_use_provider_credentials` (default `false`). When `true`, every resource signs in with the provider's `client_id`, `client_secret` and `tenant_id` and takes only `uri` from its `cluster` block; credentials already stored in state are dropped on the next refresh, and credentials in a `cluster` block are ignored. This unblocks client secret rotation for resources that stored credentials in their `cluster` block, including those with `lifecycle { ignore_changes = all }`. (#90)
+* Fix: the debug log no longer prints the provider's `client_secret` when it is defaulted into a resource's `cluster` block. (#90)
+
 ## v0.0.44
 
 * New resource: `adx_cluster_managed_identity_policy_entry`, manages one identity's entry in the cluster-level managed identity policy (`AllowedUsages`, e.g. `AutomatedFlows` for update policies) without touching other entries.
