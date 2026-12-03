@@ -49,7 +49,7 @@ func Provider() *schema.Provider {
 				Default:  false,
 			},
 
-			"use_provider_credentials": {
+			"always_use_provider_credentials": {
 				Type:     schema.TypeBool,
 				Optional: true,
 				Default:  false,
@@ -110,7 +110,7 @@ func providerConfigure(p *schema.Provider) schema.ConfigureContextFunc {
 			Endpoint:     d.Get("adx_endpoint").(string),
 			LazyInit:     d.Get("lazy_init").(bool),
 
-			UseProviderCredentials: d.Get("use_provider_credentials").(bool),
+			AlwaysUseProviderCredentials: d.Get("always_use_provider_credentials").(bool),
 		}
 
 		ua := p.UserAgent(TerraformProviderUserAgent, p.TerraformVersion)

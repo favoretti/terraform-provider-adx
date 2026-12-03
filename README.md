@@ -92,7 +92,7 @@ Resources allow overriding any of the cluster attributes specified in the provid
 
 The provider config is the "default" config for each resource unless overridden.
 
-*NOTE:* Once a resource overrides an attribute specified in the provider, it will be stored explicitly as state for that resource (instead of computed) and will not be possible to go back to the provider config. For the credentials, set `use_provider_credentials = true` in the provider block to go back: every resource then signs in with the provider's credentials, and the ones stored in state are removed when the resource is read.
+*NOTE:* Once a resource overrides an attribute specified in the provider, it will be stored explicitly as state for that resource (instead of computed) and will not be possible to go back to the provider config. For the credentials, set `always_use_provider_credentials = true` in the provider block to go back: every resource then signs in with the provider's credentials, and the ones stored in state are removed when the resource is read.
 
 ```hcl
 resource "adx_table" "test" {

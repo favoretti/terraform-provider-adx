@@ -131,7 +131,7 @@ resource "adx_table_update_policy" "test_update" {
 
 * `lazy_init` - (Boolean, Optional) Defer connection to ADX until the first resource is managed. Default is false
 
-* `use_provider_credentials` - (Boolean, Optional) Sign in with the provider's `client_id`, `client_secret` and `tenant_id` for every resource, ignoring the ones in a resource's `cluster` block. Default is false. See [Cluster config per resource](#cluster-config-per-resource).
+* `always_use_provider_credentials` - (Boolean, Optional) By default, a resource uses the provider's `client_id`, `client_secret` and `tenant_id` only where its `cluster` block has none, in configuration or in state. When true, every resource always signs in with the provider's credentials and the ones in its `cluster` block are ignored. Default is false. See [Cluster config per resource](#cluster-config-per-resource).
 
 ## Alternative authentication
 Above configuration parameters can also be overridden with following environment variables:
@@ -161,7 +161,7 @@ Resources allow overriding any of the cluster attributes specified in the provid
 
 The provider config is the "default" config for each resource unless overridden.
 
-*NOTE:* Once a resource overrides an attribute specified in the provider, it will be stored explicitly as state for that resource (instead of computed) and will not be possible to go back to the provider config. For the credentials, use `use_provider_credentials` (below) to go back.
+*NOTE:* Once a resource overrides an attribute specified in the provider, it will be stored explicitly as state for that resource (instead of computed) and will not be possible to go back to the provider config. For the credentials, use `always_use_provider_credentials` (below) to go back.
 
 ```hcl
 resource "adx_table" "test" {
@@ -178,7 +178,7 @@ resource "adx_table" "test" {
 
 A resource that was created with `client_id`, `client_secret` or `tenant_id` in its `cluster` block keeps signing in with the values stored in its state, even after they are removed from the configuration. When the client secret is rotated and the old one is deleted, such resources can no longer be read. This includes resources with `lifecycle { ignore_changes = all }`, whose state is never updated from the configuration.
 
-With `use_provider_credentials = true`, every resource signs in with the provider's credentials and takes only `uri` from its `cluster` block:
+With `always_use_provider_credentials = true`, every resource signs in with the provider's credentials and takes only `uri` from its `cluster` block:
 
 * credentials in a resource's `cluster` block are ignored and never stored in state;
 * credentials already stored in a resource's state are removed from it when the resource is read (the change is saved by the next `apply` or `apply -refresh-only`);
@@ -186,11 +186,11 @@ With `use_provider_credentials = true`, every resource signs in with the provide
 
 ```hcl
 provider "adx" {
-  client_id                = "clientId"
-  client_secret            = "secret"
-  tenant_id                = "tenantId"
-  lazy_init                = true
-  use_provider_credentials = true
+  client_id                       = "clientId"
+  client_secret                   = "secret"
+  tenant_id                       = "tenantId"
+  lazy_init                       = true
+  always_use_provider_credentials = true
 }
 
 resource "adx_table" "test" {

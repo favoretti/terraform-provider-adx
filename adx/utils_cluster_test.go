@@ -10,7 +10,7 @@ import (
 
 const testResourceURI = "https://resource.eastus.kusto.windows.net"
 
-func testClusterMeta(useProviderCredentials bool) *Meta {
+func testClusterMeta(alwaysUseProviderCredentials bool) *Meta {
 	return &Meta{
 		DefaultClusterConfig: &ClusterConfig{
 			ClientID:     "provider-id",
@@ -18,7 +18,7 @@ func testClusterMeta(useProviderCredentials bool) *Meta {
 			TenantID:     "provider-tenant",
 			URI:          "https://provider.eastus.kusto.windows.net",
 		},
-		UseProviderCredentials: useProviderCredentials,
+		AlwaysUseProviderCredentials: alwaysUseProviderCredentials,
 	}
 }
 
@@ -60,10 +60,10 @@ func TestClusterConfig_resourceCredentialsOverrideProvider(t *testing.T) {
 	config := getAndExpandClusterConfigWithDefaults(context.Background(), d, testClusterMeta(false))
 
 	assert.Equal(t, ClusterConfig{ClientID: "resource-id", ClientSecret: "resource-secret", TenantID: "resource-tenant", URI: testResourceURI}, *config)
-	assert.Equal(t, "resource-secret", d.Get("cluster.0.client_secret"), "state should not change without use_provider_credentials")
+	assert.Equal(t, "resource-secret", d.Get("cluster.0.client_secret"), "state should not change without always_use_provider_credentials")
 }
 
-func TestClusterConfig_useProviderCredentials(t *testing.T) {
+func TestClusterConfig_alwaysUseProviderCredentials(t *testing.T) {
 	d := resourceADXTableMapping().Data(testMappingState(testResourceURI, true))
 
 	config := getAndExpandClusterConfigWithDefaults(context.Background(), d, testClusterMeta(true))
@@ -76,7 +76,7 @@ func TestClusterConfig_useProviderCredentials(t *testing.T) {
 	assert.Equal(t, testResourceURI, state["cluster.0.uri"])
 }
 
-func TestClusterConfig_useProviderCredentialsKeepsEmptyURI(t *testing.T) {
+func TestClusterConfig_alwaysUseProviderCredentialsKeepsEmptyURI(t *testing.T) {
 	d := resourceADXTableMapping().Data(testMappingState("", true))
 
 	config := getAndExpandClusterConfigWithDefaults(context.Background(), d, testClusterMeta(true))
@@ -86,7 +86,7 @@ func TestClusterConfig_useProviderCredentialsKeepsEmptyURI(t *testing.T) {
 	assert.Equal(t, "", d.State().Attributes["cluster.0.client_secret"])
 }
 
-func TestClusterConfig_useProviderCredentialsWithoutClusterBlock(t *testing.T) {
+func TestClusterConfig_alwaysUseProviderCredentialsWithoutClusterBlock(t *testing.T) {
 	state := testMappingState("", false)
 	delete(state.Attributes, "cluster.#")
 	delete(state.Attributes, "cluster.0.uri")
@@ -101,7 +101,7 @@ func TestClusterConfig_useProviderCredentialsWithoutClusterBlock(t *testing.T) {
 func TestClusterConfigCustomDiff_resourceCredentialsInConfig(t *testing.T) {
 	cluster := map[string]interface{}{"uri": testResourceURI, "client_id": "config-id", "client_secret": "config-secret", "tenant_id": "config-tenant"}
 
-	// Without use_provider_credentials, credentials in the configuration end up in state.
+	// Without always_use_provider_credentials, credentials in the configuration end up in state.
 	diff, err := resourceADXTableMapping().Diff(context.Background(), testMappingState(testResourceURI, false), testMappingConfig(cluster), testClusterMeta(false))
 	assert.NoError(t, err)
 	if assert.NotNil(t, diff) && assert.Contains(t, diff.Attributes, "cluster.0.client_secret") {
@@ -118,7 +118,7 @@ func TestClusterConfigCustomDiff_resourceCredentialsInConfig(t *testing.T) {
 	}
 }
 
-func TestClusterConfigCustomDiff_useProviderCredentialsOnCreate(t *testing.T) {
+func TestClusterConfigCustomDiff_alwaysUseProviderCredentialsOnCreate(t *testing.T) {
 	cluster := map[string]interface{}{"uri": testResourceURI, "client_id": "config-id", "client_secret": "config-secret", "tenant_id": "config-tenant"}
 
 	diff, err := resourceADXTableMapping().Diff(context.Background(), nil, testMappingConfig(cluster), testClusterMeta(true))
@@ -132,7 +132,7 @@ func TestClusterConfigCustomDiff_useProviderCredentialsOnCreate(t *testing.T) {
 	}
 }
 
-func TestClusterConfigCustomDiff_useProviderCredentialsStaleState(t *testing.T) {
+func TestClusterConfigCustomDiff_alwaysUseProviderCredentialsStaleState(t *testing.T) {
 	// State still has credentials (not refreshed yet), configuration has only the uri: no change either way.
 	cluster := map[string]interface{}{"uri": testResourceURI}
 

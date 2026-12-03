@@ -70,7 +70,7 @@ func clusterConfigCustomDiff(ctx context.Context, diff *schema.ResourceDiff, met
 	}
 
 	defaultConfig := meta.(*Meta).DefaultClusterConfig
-	useProviderCredentials := meta.(*Meta).UseProviderCredentials
+	alwaysUseProviderCredentials := meta.(*Meta).AlwaysUseProviderCredentials
 
 	log.Printf("[TRACE] diff: default cluster uri (%s)", defaultConfig.URI)
 	log.Printf("[TRACE] diff: new cluster uri (%s)", newClusterMap["uri"])
@@ -86,7 +86,7 @@ func clusterConfigCustomDiff(ctx context.Context, diff *schema.ResourceDiff, met
 			newClusterMap["uri"] = defaultConfig.URI
 			log.Printf("[DEBUG] Defaulting cluster[0].uri diff to provider config: %s", defaultConfig.URI)
 		}
-		if useProviderCredentials {
+		if alwaysUseProviderCredentials {
 			// The credentials in the cluster block are not used, so they never cause a change: keep what the
 			// state has. Read removes them from the state (see dropResourceCredentials).
 			newClusterMap["client_id"] = oldClusterConfig.ClientID
@@ -133,7 +133,7 @@ func applyClusterConfigDefaults(clusterConfig *ClusterConfig, defaultConfig *Clu
 
 func getAndExpandClusterConfigWithDefaults(ctx context.Context, d *schema.ResourceData, meta interface{}) *ClusterConfig {
 	clusterConfig := getAndExpandClusterConfig(ctx, d)
-	if meta.(*Meta).UseProviderCredentials {
+	if meta.(*Meta).AlwaysUseProviderCredentials {
 		dropResourceCredentials(d, clusterConfig)
 	}
 	defaultConfig := meta.(*Meta).DefaultClusterConfig
@@ -141,7 +141,7 @@ func getAndExpandClusterConfigWithDefaults(ctx context.Context, d *schema.Resour
 	return clusterConfig
 }
 
-// dropResourceCredentials is used with use_provider_credentials. The resource signs in with the provider's
+// dropResourceCredentials is used with always_use_provider_credentials. The resource signs in with the provider's
 // credentials: the ones from its cluster block are cleared from clusterConfig and, if the state still has them,
 // removed from the state. The uri is kept as it is, including an empty one, because it forces a replacement.
 func dropResourceCredentials(d *schema.ResourceData, clusterConfig *ClusterConfig) {
@@ -151,9 +151,9 @@ func dropResourceCredentials(d *schema.ResourceData, clusterConfig *ClusterConfi
 	clusterConfig.ClientID = ""
 	clusterConfig.ClientSecret = ""
 	clusterConfig.TenantID = ""
-	log.Printf("[DEBUG] use_provider_credentials: removing the credentials from the cluster block of %q", d.Id())
+	log.Printf("[DEBUG] always_use_provider_credentials: removing the credentials from the cluster block of %q", d.Id())
 	if err := d.Set("cluster", flattenClusterConfig(clusterConfig)); err != nil {
-		log.Printf("[WARN] use_provider_credentials: could not remove the credentials from the cluster block of %q: %+v", d.Id(), err)
+		log.Printf("[WARN] always_use_provider_credentials: could not remove the credentials from the cluster block of %q: %+v", d.Id(), err)
 	}
 }
 

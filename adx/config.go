@@ -15,7 +15,7 @@ type Config struct {
 	Endpoint     string
 	LazyInit     bool
 
-	UseProviderCredentials bool
+	AlwaysUseProviderCredentials bool
 }
 
 type Meta struct {
@@ -25,7 +25,7 @@ type Meta struct {
 	StopContext          context.Context
 
 	// When true, resources sign in with the provider's credentials and ignore the ones in their cluster block.
-	UseProviderCredentials bool
+	AlwaysUseProviderCredentials bool
 }
 
 func (c *Config) Client(userAgent string) (*Meta, diag.Diagnostics) {
@@ -36,7 +36,7 @@ func (c *Config) Client(userAgent string) (*Meta, diag.Diagnostics) {
 		DefaultClusterConfig: clusterConfig,
 		KustoClientsMap:      make(map[string]*kusto.Client),
 
-		UseProviderCredentials: c.UseProviderCredentials,
+		AlwaysUseProviderCredentials: c.AlwaysUseProviderCredentials,
 	}
 
 	// Not returning an error here on missing values because the user can specify "missing" config for each resource
