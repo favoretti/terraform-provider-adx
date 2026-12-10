@@ -87,7 +87,7 @@ func readADXPolicy(ctx context.Context, d *schema.ResourceData, meta interface{}
 		return id, nil, diags
 	}
 
-	showCommand := fmt.Sprintf(".show %s %s policy %s", entityType, id.Name, policyName)
+	showCommand := fmt.Sprintf(".show %s %s policy %s", entityType, escapeEntityNameIfRequired(id.Name), policyName)
 
 	resultSet, diags := readADXEntity[TablePolicy](ctx, meta, clusterConfig, &id.adxResourceId, showCommand, entityType)
 	if diags.HasError() {
@@ -114,7 +114,7 @@ func deleteADXPolicy(ctx context.Context, d *schema.ResourceData, meta interface
 		}
 	}
 
-	return deleteADXEntity(ctx, d, meta, clusterConfig, id.DatabaseName, fmt.Sprintf(".delete %s %s %s policy %s", followerDatabaseClause, entityType, id.Name, policyName))
+	return deleteADXEntity(ctx, d, meta, clusterConfig, id.DatabaseName, fmt.Sprintf(".delete %s %s %s policy %s", followerDatabaseClause, entityType, escapeEntityNameIfRequired(id.Name), policyName))
 }
 
 func policyCacheValueStateRefresh(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, databaseName string, entityType string, entityName string, expectedUnit string) resource.StateRefreshFunc {

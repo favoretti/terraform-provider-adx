@@ -2,6 +2,7 @@ package adx
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -56,10 +57,11 @@ func TestAccADXMergePolicy_table(t *testing.T) {
 	})
 }
 
-// Read checks that the database exists first; that check used to fail with a syntax error for every database.
+// Read checks that the database exists first; that check used to fail with a syntax error for every database,
+// and must not depend on the casing of database_name, since ADX resolves database names case-insensitively.
 func TestAccADXMergePolicy_database(t *testing.T) {
 	name := "adx_merge_policy.test"
-	config := func(maxRange int) string {
+	config := func(databaseName string, maxRange int) string {
 		return fmt.Sprintf(`
 	resource "adx_merge_policy" "test" {
 		database_name                          = "%s"
@@ -72,7 +74,7 @@ func TestAccADXMergePolicy_database(t *testing.T) {
 		allow_merge                            = true
 		lookback_kind                          = "Default"
 	}
-	`, testAccDatabaseName(), maxRange)
+	`, databaseName, maxRange)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -80,20 +82,24 @@ func TestAccADXMergePolicy_database(t *testing.T) {
 		Providers: testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: config(24),
+				Config: config(testAccDatabaseName(), 24),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "entity_type", "database"),
 					resource.TestCheckResourceAttr(name, "max_range_in_hours", "24"),
 				),
 			},
 			{
-				Config: config(48),
+				Config: config(testAccDatabaseName(), 48),
 				Check:  resource.TestCheckResourceAttr(name, "max_range_in_hours", "48"),
 			},
 			{
 				ResourceName:      name,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				Config: config(strings.ToUpper(testAccDatabaseName()), 48),
+				Check:  resource.TestCheckResourceAttr(name, "database_name", strings.ToUpper(testAccDatabaseName())),
 			},
 		},
 	})

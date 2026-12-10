@@ -1,6 +1,6 @@
 ## Unreleased
 
-* Fix: `adx_merge_policy` with `entity_type = "database"` failed on every read. The check whether the database exists sent `.show database <name>`, which ADX rejects as a syntax error even for existing databases. It now filters `.show databases`.
+* Fix: `adx_merge_policy` with `entity_type = "database"` failed on every read. The check whether the database exists sent `.show database <name>`, which ADX rejects as a syntax error even for existing databases. It now filters `.show databases` case-insensitively. Reading and deleting a policy also failed for any entity whose name contains a dash (e.g. a database named `test-db`): the name was only escaped on create.
 
 ## v0.0.45
 
