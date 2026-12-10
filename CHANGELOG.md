@@ -2,7 +2,7 @@
 
 * Fix: `adx_materialized_view` updates failed with a BadRequest when the source table has an active row level security policy. `allow_mv_without_rls` was only sent on create, but ADX requires it on `.alter` too.
 * Fix: `adx_materialized_view` never reset `auto_update_schema` to `false` or cleared a removed `folder` or `docstring`, which left a permanent diff. `.alter` keeps properties it isn't given, and the provider omitted false and empty values. A changed value is now always sent.
-* `adx_materialized_view` no longer shows a diff for `backfill`, `update_extents_creation_time`, `max_source_records_for_single_ingest` or `concurrency` once the view exists. They only control the initial backfill, so a change had no effect but still produced a pointless update, and an imported view showed a diff because these values cannot be read back.
+* `adx_materialized_view` no longer shows a diff for `async`, `backfill`, `update_extents_creation_time`, `max_source_records_for_single_ingest` or `concurrency` once the view exists. They only control how the view is created and its initial backfill, so a change had no effect but still produced a pointless update, and an imported view showed a diff because these values cannot be read back.
 
 ## v0.0.45
 

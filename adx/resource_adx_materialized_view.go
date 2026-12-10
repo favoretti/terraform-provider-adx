@@ -73,9 +73,10 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"async": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"backfill": {
@@ -139,8 +140,8 @@ func resourceADXMaterializedView() *schema.Resource {
 	}
 }
 
-// suppressOnExistingView hides diffs of properties that only configure the initial backfill: ADX evaluates them only on
-// create, so once the view exists there is nothing to apply. A replacement (ForceNew change or -replace) is planned
+// suppressOnExistingView hides diffs of properties that only configure how the view is created (async) and its initial
+// backfill: they are evaluated only on create, so once the view exists there is nothing to apply. A replacement (ForceNew change or -replace) is planned
 // without prior state, so the configured values are used for the new view.
 func suppressOnExistingView(_, _, _ string, d *schema.ResourceData) bool {
 	return d.Id() != ""
