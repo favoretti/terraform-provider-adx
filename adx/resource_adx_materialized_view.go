@@ -73,15 +73,17 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"async": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"backfill": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"effective_date_time": {
@@ -97,9 +99,10 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"update_extents_creation_time": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"allow_mv_without_rls": {
@@ -119,13 +122,15 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"max_source_records_for_single_ingest": {
-				Type:     schema.TypeInt,
-				Optional: true,
+				Type:             schema.TypeInt,
+				Optional:         true,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"concurrency": {
-				Type:     schema.TypeInt,
-				Optional: true,
+				Type:             schema.TypeInt,
+				Optional:         true,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 		},
 		CustomizeDiff: clusterConfigCustomDiff,
@@ -133,6 +138,13 @@ func resourceADXMaterializedView() *schema.Resource {
 			Create: schema.DefaultTimeout(30 * time.Minute),
 		},
 	}
+}
+
+// suppressOnExistingView hides diffs of properties that only configure how the view is created (async) and its initial
+// backfill: they are evaluated only on create, so once the view exists there is nothing to apply. A replacement (ForceNew change or -replace) is planned
+// without prior state, so the configured values are used for the new view.
+func suppressOnExistingView(_, _, _ string, d *schema.ResourceData) bool {
+	return d.Id() != ""
 }
 
 func resourceADXMaterializedViewCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -156,22 +168,24 @@ func resourceADXMaterializedViewCreateUpdate(ctx context.Context, d *schema.Reso
 	if backfill, ok := d.GetOk("backfill"); ok && new {
 		withParams = append(withParams, fmt.Sprintf("backfill=%t", backfill.(bool)))
 	}
-	if allowMVWithoutRLS, ok := d.GetOk("allow_mv_without_rls"); ok && new {
+	// ADX requires the flag on .alter too when the source table has an active row level security policy.
+	if allowMVWithoutRLS, ok := d.GetOk("allow_mv_without_rls"); ok {
 		withParams = append(withParams, fmt.Sprintf("allowMaterializedViewsWithoutRowLevelSecurity=%t", allowMVWithoutRLS.(bool)))
 	}
 	if updateExtentsCreationTime, ok := d.GetOk("update_extents_creation_time"); ok && new {
 		withParams = append(withParams, fmt.Sprintf("UpdateExtentsCreationTime=%t", updateExtentsCreationTime.(bool)))
 	}
-	if autoUpdateSchema, ok := d.GetOk("auto_update_schema"); ok {
+	// GetOk reports false/"" as unset, but .alter keeps omitted properties, so a reset must be sent explicitly.
+	if autoUpdateSchema, ok := d.GetOk("auto_update_schema"); ok || d.HasChange("auto_update_schema") {
 		withParams = append(withParams, fmt.Sprintf("autoUpdateSchema=%t", autoUpdateSchema.(bool)))
 	}
 	if effectiveDateTime, ok := d.GetOk("effective_date_time"); ok && new {
 		withParams = append(withParams, fmt.Sprintf("effectiveDateTime=%s", effectiveDateTime.(string)))
 	}
-	if docstring, ok := d.GetOk("docstring"); ok {
+	if docstring, ok := d.GetOk("docstring"); ok || d.HasChange("docstring") {
 		withParams = append(withParams, fmt.Sprintf("docstring='%s'", docstring))
 	}
-	if folder, ok := d.GetOk("folder"); ok {
+	if folder, ok := d.GetOk("folder"); ok || d.HasChange("folder") {
 		withParams = append(withParams, fmt.Sprintf("folder='%s'", folder))
 	}
 	if maxSourceRecordsForSingleIngest, ok := d.GetOk("max_source_records_for_single_ingest"); ok && new {
