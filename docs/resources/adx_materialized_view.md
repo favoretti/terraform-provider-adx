@@ -50,6 +50,8 @@ resource "adx_materialized_view" "test" {
 - **client_secret** - (String, Optional) The client secret for a service principal having admin access to this cluster/database
 - **tenant_id** - (String, Optional) Id for the tenant to which the service principal belongs
 
+`backfill`, `update_extents_creation_time`, `max_source_records_for_single_ingest` and `concurrency` only control the initial backfill and are only evaluated when the view is created. Changing them on an existing view shows no diff and has no effect; they apply again when the view is replaced.
+
 ## Attribute Reference
 
 In addition to all arguments above, the following attributes are exported:

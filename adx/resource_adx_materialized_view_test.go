@@ -215,6 +215,69 @@ func TestAccMaterializedView_ResetProperties(t *testing.T) {
 	})
 }
 
+// Backfill-only properties must not diff on an existing view, but must be applied when the view is replaced.
+func TestAccMaterializedView_CreateOnlyProperties(t *testing.T) {
+	var entity ADXMaterializedView
+	tableName := "MvTest1CreateOnly"
+	r := ADXMaterializedViewTestResource{}
+	rtcBuilder := BuildResourceTestContext[ADXMaterializedView]()
+	rtc, _ := rtcBuilder.Test(t).Type("adx_materialized_view").
+		DatabaseName(testAccDatabaseName()).
+		EntityType("materializedview").
+		ReadStatementFunc(func(id string) (string, error) {
+			viewId, err := parseADXMaterializedViewID(id)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf(".show materialized-views | where Name == '%s' | extend Lookback=tostring(Lookback), IsHealthy=tolower(tostring(IsHealthy)), IsEnabled=tolower(tostring(IsEnabled)), AutoUpdateSchema=tolower(tostring(AutoUpdateSchema)), EffectiveDateTime", viewId.Name), nil
+		}).Build()
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: rtc.GetTestCheckEntityDestroyed(),
+		Steps: []resource.TestStep{
+			{
+				Config: r.mvCreateOnly(rtc, tableName, rtc.EntityName, false, 2),
+				Check: resource.ComposeTestCheckFunc(
+					rtc.GetTestCheckEntityExists(&entity),
+					// Without backfill the view only covers data ingested after its creation.
+					rtc.CheckQueryResultSize(rtc.EntityName, 0, "Materialized view without backfill"),
+				),
+			},
+			{
+				Config:   r.mvCreateOnly(rtc, tableName, rtc.EntityName, true, 4),
+				PlanOnly: true,
+			},
+			{
+				// Renaming forces a replacement, which must create the new view with the configured backfill.
+				Config: r.mvCreateOnly(rtc, tableName, rtc.EntityName+"r", true, 4),
+				Check: resource.ComposeTestCheckFunc(
+					rtc.GetTestCheckEntityExists(&entity),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "backfill", "true"),
+					resource.TestCheckResourceAttr(rtc.GetTFName(), "concurrency", "4"),
+					rtc.CheckQueryResultSize(rtc.EntityName+"r", 6, "Materialized view backfilled on replacement"),
+				),
+			},
+		},
+	})
+}
+
+func (this ADXMaterializedViewTestResource) mvCreateOnly(rtc *ResourceTestContext[ADXMaterializedView], tableName string, viewName string, backfill bool, concurrency int) string {
+	return fmt.Sprintf(`
+	%s
+
+	resource "%s" "%s" {
+		name              = "%s"
+		database_name     = "%s"
+		source_table_name = adx_table.%s.name
+		query             = "${adx_table.%s.name} | summarize arg_max(score,*) by team"
+		backfill          = %t
+		concurrency       = %d
+	  }
+	`, this.basicTable(rtc, tableName), rtc.Type, rtc.Label, viewName, rtc.DatabaseName, rtc.Label, rtc.Label, backfill, concurrency)
+}
+
 func (this ADXMaterializedViewTestResource) basicMv(rtc *ResourceTestContext[ADXMaterializedView], tableName string, extraClause string) string {
 	return fmt.Sprintf(`
 	%s

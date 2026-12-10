@@ -79,9 +79,10 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"backfill": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"effective_date_time": {
@@ -97,9 +98,10 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"update_extents_creation_time": {
-				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Type:             schema.TypeBool,
+				Optional:         true,
+				Default:          false,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"allow_mv_without_rls": {
@@ -119,13 +121,15 @@ func resourceADXMaterializedView() *schema.Resource {
 			},
 
 			"max_source_records_for_single_ingest": {
-				Type:     schema.TypeInt,
-				Optional: true,
+				Type:             schema.TypeInt,
+				Optional:         true,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 
 			"concurrency": {
-				Type:     schema.TypeInt,
-				Optional: true,
+				Type:             schema.TypeInt,
+				Optional:         true,
+				DiffSuppressFunc: suppressOnExistingView,
 			},
 		},
 		CustomizeDiff: clusterConfigCustomDiff,
@@ -133,6 +137,13 @@ func resourceADXMaterializedView() *schema.Resource {
 			Create: schema.DefaultTimeout(30 * time.Minute),
 		},
 	}
+}
+
+// suppressOnExistingView hides diffs of properties that only configure the initial backfill: ADX evaluates them only on
+// create, so once the view exists there is nothing to apply. A replacement (ForceNew change or -replace) is planned
+// without prior state, so the configured values are used for the new view.
+func suppressOnExistingView(_, _, _ string, d *schema.ResourceData) bool {
+	return d.Id() != ""
 }
 
 func resourceADXMaterializedViewCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
