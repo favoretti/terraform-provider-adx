@@ -2,6 +2,7 @@ package adx
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -51,6 +52,54 @@ func TestAccADXMergePolicy_table(t *testing.T) {
 				ResourceName:      rtc.GetTFName(),
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// Read checks that the database exists first; that check used to fail with a syntax error for every database,
+// and must not depend on the casing of database_name, since ADX resolves database names case-insensitively.
+func TestAccADXMergePolicy_database(t *testing.T) {
+	name := "adx_merge_policy.test"
+	config := func(databaseName string, maxRange int) string {
+		return fmt.Sprintf(`
+	resource "adx_merge_policy" "test" {
+		database_name                          = "%s"
+		entity_type                            = "database"
+		row_count_upper_bound_for_merge        = 16000000
+		original_size_mb_upper_bound_for_merge = 30000
+		max_extents_to_merge                   = 100
+		max_range_in_hours                     = %d
+		allow_rebuild                          = true
+		allow_merge                            = true
+		lookback_kind                          = "Default"
+	}
+	`, databaseName, maxRange)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: config(testAccDatabaseName(), 24),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "entity_type", "database"),
+					resource.TestCheckResourceAttr(name, "max_range_in_hours", "24"),
+				),
+			},
+			{
+				Config: config(testAccDatabaseName(), 48),
+				Check:  resource.TestCheckResourceAttr(name, "max_range_in_hours", "48"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: config(strings.ToUpper(testAccDatabaseName()), 48),
+				Check:  resource.TestCheckResourceAttr(name, "database_name", strings.ToUpper(testAccDatabaseName())),
 			},
 		},
 	})

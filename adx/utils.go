@@ -249,7 +249,10 @@ func isColumnExists(ctx context.Context, meta interface{}, clusterConfig *Cluste
 }
 
 func isDatabaseExists(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, databaseName string) (bool, error) {
-	showStatement := fmt.Sprintf(".show database %s", escapeEntityNameIfRequired(databaseName))
+	// `.show database <name>` is a syntax error in ADX. `.show databases` is used instead of `.show database` because it
+	// returns no rows for a missing database rather than failing. =~: ADX resolves database names case-insensitively.
+	// PrettyName covers Fabric databases. project: kusto-go fails to decode the IsCurrent column of .show databases.
+	showStatement := fmt.Sprintf(".show databases | where DatabaseName =~ '%s' or PrettyName =~ '%s' | project DatabaseName", databaseName, databaseName)
 	return hasStatementResults(ctx, meta, clusterConfig, databaseName, showStatement, "checking if database exists")
 }
 
