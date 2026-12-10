@@ -50,6 +50,15 @@ func parseADXPolicyID(input string) (*adxPolicyResource, error) {
 	return id, nil
 }
 
+// policyEntityName returns an entity name as it must appear in a policy command. A column identifier is a path
+// (table.column) whose parts the user escapes individually, so it is passed through as configured, like on create.
+func policyEntityName(entityType string, name string) string {
+	if entityType == "column" {
+		return name
+	}
+	return escapeEntityNameIfRequired(name)
+}
+
 func createADXPolicy(ctx context.Context, d *schema.ResourceData, meta interface{}, entityType string, policyName string, databaseName string, entityName string, createStatement string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	clusterConfig := getAndExpandClusterConfigWithDefaults(ctx, d, meta)
@@ -87,7 +96,7 @@ func readADXPolicy(ctx context.Context, d *schema.ResourceData, meta interface{}
 		return id, nil, diags
 	}
 
-	showCommand := fmt.Sprintf(".show %s %s policy %s", entityType, escapeEntityNameIfRequired(id.Name), policyName)
+	showCommand := fmt.Sprintf(".show %s %s policy %s", entityType, policyEntityName(entityType, id.Name), policyName)
 
 	resultSet, diags := readADXEntity[TablePolicy](ctx, meta, clusterConfig, &id.adxResourceId, showCommand, entityType)
 	if diags.HasError() {
@@ -114,7 +123,7 @@ func deleteADXPolicy(ctx context.Context, d *schema.ResourceData, meta interface
 		}
 	}
 
-	return deleteADXEntity(ctx, d, meta, clusterConfig, id.DatabaseName, fmt.Sprintf(".delete %s %s %s policy %s", followerDatabaseClause, entityType, escapeEntityNameIfRequired(id.Name), policyName))
+	return deleteADXEntity(ctx, d, meta, clusterConfig, id.DatabaseName, fmt.Sprintf(".delete %s %s %s policy %s", followerDatabaseClause, entityType, policyEntityName(entityType, id.Name), policyName))
 }
 
 func policyCacheValueStateRefresh(ctx context.Context, meta interface{}, clusterConfig *ClusterConfig, databaseName string, entityType string, entityName string, expectedUnit string) resource.StateRefreshFunc {
