@@ -1,9 +1,9 @@
-## Unreleased
+## v0.0.46
 
-* Fix: `adx_merge_policy` with `entity_type = "database"` failed on every read. The check whether the database exists sent `.show database <name>`, which ADX rejects as a syntax error even for existing databases. It now filters `.show databases` case-insensitively. Reading and deleting a policy also failed for any entity whose name contains a dash (e.g. a database named `test-db`): the name was only escaped on create.
-* Fix: `adx_materialized_view` updates failed with a BadRequest when the source table has an active row level security policy. `allow_mv_without_rls` was only sent on create, but ADX requires it on `.alter` too.
-* Fix: `adx_materialized_view` never reset `auto_update_schema` to `false` or cleared a removed `folder` or `docstring`, which left a permanent diff. `.alter` keeps properties it isn't given, and the provider omitted false and empty values. A changed value is now always sent.
-* `adx_materialized_view` no longer shows a diff for `async`, `backfill`, `update_extents_creation_time`, `max_source_records_for_single_ingest` or `concurrency` once the view exists. They only control how the view is created and its initial backfill, so a change had no effect but still produced a pointless update, and an imported view showed a diff because these values cannot be read back.
+* Fix: `adx_merge_policy` with `entity_type = "database"` failed on every read. The check whether the database exists sent `.show database <name>`, which ADX rejects as a syntax error even for existing databases. It now filters `.show databases` case-insensitively. Reading and deleting a policy also failed for any entity whose name contains a dash (e.g. a database named `test-db`): the name was only escaped on create. (#92)
+* Fix: `adx_materialized_view` updates failed with a BadRequest when the source table has an active row level security policy. `allow_mv_without_rls` was only sent on create, but ADX requires it on `.alter` too. (#93)
+* Fix: `adx_materialized_view` never reset `auto_update_schema` to `false` or cleared a removed `folder` or `docstring`, which left a permanent diff. `.alter` keeps properties it isn't given, and the provider omitted false and empty values. A changed value is now always sent. (#93)
+* `adx_materialized_view` no longer shows a diff for `async`, `backfill`, `update_extents_creation_time`, `max_source_records_for_single_ingest` or `concurrency` once the view exists. They only control how the view is created and its initial backfill, so a change had no effect but still produced a pointless update, and an imported view showed a diff because these values cannot be read back. (#93)
 
 ## v0.0.45
 
